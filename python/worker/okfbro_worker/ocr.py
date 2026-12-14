@@ -14,14 +14,22 @@ O import é tardio: um PDF sem páginas digitalizadas não carrega o motor.
 
 from __future__ import annotations
 
+import faulthandler
 import importlib.metadata
+import sys
 import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
 OCR_DPI = 200
 LANGUAGE = "pt"
 MODEL = "PP-OCRv6 small, multilíngue (pt)"
+# Se uma etapa do OCR passar deste tempo, a pilha de todas as threads vai para o stderr.
+# Não interrompe nada: só mostra onde o motor está parado.
+OCR_STACK_AFTER_S = 60
 
 _lock = threading.Lock()
 _engine: Any = None
@@ -39,6 +47,34 @@ class Line:
     y0: float
     x1: float
     y1: float
+
+
+def _log(message: str) -> None:
+    """Linha de diagnóstico no stderr. O app mostra essas linhas quando a conferência reprova."""
+    print(f"[ocr] {message}", file=sys.stderr, flush=True)
+
+
+def _arm_stack_dump() -> None:
+    """Agenda a pilha de todas as threads para daqui a OCR_STACK_AFTER_S. Sem descritor de
+    arquivo no stderr (um teste que o troca por texto, por exemplo), não agenda nada."""
+    try:
+        faulthandler.dump_traceback_later(OCR_STACK_AFTER_S, file=sys.stderr)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
+@contextmanager
+def watched(step: str) -> Iterator[None]:
+    """Mede uma etapa do OCR. Se ela passar de OCR_STACK_AFTER_S, grava no stderr a pilha de
+    todas as threads, para mostrar onde o motor parou. Não interrompe a etapa."""
+    _log(f"{step}...")
+    started = time.perf_counter()
+    _arm_stack_dump()
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+        _log(f"{step}: {time.perf_counter() - started:.1f} s")
 
 
 def version() -> str | None:
@@ -60,7 +96,10 @@ def _get_engine() -> Any:
                 from rapidocr import RapidOCR
             except ImportError as exc:
                 raise OcrUnavailable(f"o OCR não está instalado neste computador: {exc}") from exc
+            _log("criando o motor, que carrega os modelos")
+            started = time.perf_counter()
             _engine = RapidOCR(params={"Rec.lang_type": LANGUAGE, "Global.log_level": "warning"})
+            _log(f"motor criado em {time.perf_counter() - started:.1f} s")
         return _engine
 
 
@@ -69,17 +108,21 @@ def render(page: Any) -> Any:
     import numpy as np
     import pypdfium2.raw as raw
 
-    bitmap = page.render(scale=OCR_DPI / 72, force_bitmap_format=raw.FPDFBitmap_BGR)
-    try:
-        view = np.ndarray((bitmap.height, bitmap.width, 3), dtype=np.uint8, buffer=bitmap.buffer, strides=(bitmap.stride, 3, 1))
-        return np.ascontiguousarray(view)
-    finally:
-        bitmap.close()
+    with watched("renderizando a página para o OCR"):
+        bitmap = page.render(scale=OCR_DPI / 72, force_bitmap_format=raw.FPDFBitmap_BGR)
+        try:
+            view = np.ndarray((bitmap.height, bitmap.width, 3), dtype=np.uint8, buffer=bitmap.buffer, strides=(bitmap.stride, 3, 1))
+            # Cópia de verdade. Sem ela, quando a linha já é contínua, o array apontaria para a
+            # memória do pdfium, que o close() libera logo abaixo.
+            return np.array(view, copy=True, order="C")
+        finally:
+            bitmap.close()
 
 
 def recognize(image: Any) -> list[Line]:
     """Linhas de texto da imagem, na ordem que o motor devolve (sem reordenar)."""
-    output = _get_engine()(image)
+    with watched("reconhecendo a página"):
+        output = _get_engine()(image)
     texts = list(output.txts or [])
     scores = [float(score) for score in (output.scores or [])]
     boxes = [] if output.boxes is None else list(output.boxes)

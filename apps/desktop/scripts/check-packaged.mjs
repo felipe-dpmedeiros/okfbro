@@ -69,8 +69,13 @@ function ultimas(text, count) {
 /** As linhas de etapa e de erro do app, que se perdem num log grande, seguidas do fim do log. */
 function etapasEErros(text) {
   const lines = text.split(/\r?\n/);
-  const marcadas = lines.filter((line) => /\[teste de fumaça\]|\[worker\]|\[ERROR|\[FATAL/.test(line));
-  return [...marcadas.slice(-300), '... últimas linhas do log:', ...lines.slice(-60)].join('\n');
+  const cauda = lines.slice(-60);
+  // Só as linhas de etapa ou erro que ficaram antes da cauda: a cauda já mostra as suas.
+  const antes = lines
+    .slice(0, -60)
+    .filter((line) => /\[teste de fumaça\]|\[worker\]|\[ERROR|\[FATAL/.test(line))
+    .slice(-300);
+  return antes.length ? [...antes, '... últimas linhas do log:', ...cauda].join('\n') : cauda.join('\n');
 }
 
 async function main() {

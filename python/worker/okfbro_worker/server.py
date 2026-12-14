@@ -13,6 +13,7 @@ mata o processo e abre outro.
 from __future__ import annotations
 
 import contextlib
+import faulthandler
 import importlib.metadata
 import json
 import os
@@ -234,6 +235,8 @@ def main() -> NoReturn:
     stdout = sys.stdout.buffer
     # Qualquer print de biblioteca vai para o stderr e não corrompe o protocolo.
     sys.stdout = sys.stderr
+    # Se o processo cair (falha nativa, por exemplo), a pilha vai para o stderr em vez de sumir.
+    faulthandler.enable(file=sys.stderr)
     code = 0
     try:
         Server(sys.stdin.buffer, stdout).serve()

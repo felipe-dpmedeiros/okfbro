@@ -50,6 +50,21 @@ class ScannedPageTests(unittest.TestCase):
         self.assertNotIn("![", result["markdown"])
         self.assertEqual(result["figures"], [])
 
+    def test_rendered_page_owns_its_pixels(self) -> None:
+        # O bitmap do pdfium é liberado ao fechar. Se a imagem do OCR fosse só uma vista sobre
+        # ele, o reconhecimento leria memória liberada (no Windows, isso derruba o processo).
+        doc = pdf.open_pdf(str(SCANNED))
+        try:
+            page = doc[0]
+            try:
+                image = ocr.render(page)
+            finally:
+                page.close()
+        finally:
+            doc.close()
+        self.assertTrue(image.flags["OWNDATA"])
+        self.assertEqual(image.shape[2], 3)
+
     def test_ocr_can_be_turned_off(self) -> None:
         result = self.convert(ocr=False)
         self.assertIsNone(result["ocr"])
