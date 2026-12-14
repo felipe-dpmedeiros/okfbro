@@ -45,8 +45,19 @@ module.exports = {
     resetAdHocDarwinSignature: true,
   },
   win: {
-    target: [{ target: 'nsis', arch: ['x64'] }],
+    // Instalador (nsis), versão portátil (um .exe que abre sem instalar) e zip da pasta do app.
+    target: [
+      { target: 'nsis', arch: ['x64'] },
+      { target: 'portable', arch: ['x64'] },
+      { target: 'zip', arch: ['x64'] },
+    ],
+    // Nome do zip. O instalador e o portátil têm nome próprio (nsis e portable abaixo).
+    artifactName: '${productName}-${version}-win-${arch}.${ext}',
     signExts: ['.dll', '.pyd'],
+  },
+  // O portátil extrai o app para a pasta temporária a cada abertura; o zip não precisa disso.
+  portable: {
+    artifactName: '${productName}-${version}-portable-${arch}.${ext}',
   },
   nsis: {
     // Instala em %LOCALAPPDATA%\Programs\okfbro, sem pedir admin e sem perguntas.

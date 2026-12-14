@@ -140,7 +140,7 @@ O comando faz quatro passos:
 3. Empacota com o electron-builder ([`electron-builder.cjs`](apps/desktop/electron-builder.cjs)). O Python vai fora do asar, em `resources/python`, e o `before-pack.cjs` recusa um Python montado para outra plataforma.
 4. Confere o app empacotado, se a plataforma for a da máquina: [`scripts/check-packaged.mjs`](apps/desktop/scripts/check-packaged.mjs) roda o teste de fumaça no app, sem o venv e com `PYTHONHOME` e `PYTHONPATH` falsos. Só aprova se o worker for o Python embutido e se o OCR ler uma página digitalizada de teste, com acentos.
 
-O instalador sai em `apps/desktop/release/OKFBro-<versão>-setup-x64.exe`. Dá para gerá-lo num Mac, sem Wine, mas o app para Windows só roda num Windows. Num Mac, o empacotamento pode ser conferido com o Python do próprio Mac. O resultado, `apps/desktop/release/mac-arm64/OKFBro.app`, serve só para essa conferência:
+Saem três arquivos em `apps/desktop/release/`: o instalador, `OKFBro-<versão>-setup-x64.exe`; a versão portátil, `OKFBro-<versão>-portable-x64.exe`, que é um `.exe` só e abre sem instalar; e o zip, `OKFBro-<versão>-win-x64.zip`, com a pasta do app (abre-se o `OKFBro.exe` de dentro). A portátil extrai o app inteiro para a pasta temporária do Windows a cada abertura, então demora mais para abrir; o zip não faz isso. Dá para gerar tudo num Mac, sem Wine, mas o app para Windows só roda num Windows. Num Mac, o empacotamento pode ser conferido com o Python do próprio Mac. O resultado, `apps/desktop/release/mac-arm64/OKFBro.app`, serve só para essa conferência:
 
 ```bash
 npm run dist:mac -w @okfbro/desktop
