@@ -14,7 +14,6 @@ O import é tardio: um PDF sem páginas digitalizadas não carrega o motor.
 
 from __future__ import annotations
 
-import faulthandler
 import importlib.metadata
 import sys
 import threading
@@ -27,9 +26,6 @@ from typing import Any
 OCR_DPI = 200
 LANGUAGE = "pt"
 MODEL = "PP-OCRv6 small, multilíngue (pt)"
-# Se uma etapa do OCR passar deste tempo, a pilha de todas as threads vai para o stderr.
-# Não interrompe nada: só mostra onde o motor está parado.
-OCR_STACK_AFTER_S = 60
 
 _lock = threading.Lock()
 _engine: Any = None
@@ -54,26 +50,14 @@ def _log(message: str) -> None:
     print(f"[ocr] {message}", file=sys.stderr, flush=True)
 
 
-def _arm_stack_dump() -> None:
-    """Agenda a pilha de todas as threads para daqui a OCR_STACK_AFTER_S. Sem descritor de
-    arquivo no stderr (um teste que o troca por texto, por exemplo), não agenda nada."""
-    try:
-        faulthandler.dump_traceback_later(OCR_STACK_AFTER_S, file=sys.stderr)
-    except (AttributeError, OSError, ValueError):
-        pass
-
-
 @contextmanager
 def watched(step: str) -> Iterator[None]:
-    """Mede uma etapa do OCR. Se ela passar de OCR_STACK_AFTER_S, grava no stderr a pilha de
-    todas as threads, para mostrar onde o motor parou. Não interrompe a etapa."""
+    """Grava no stderr quando uma etapa do OCR começa e quanto tempo ela levou."""
     _log(f"{step}...")
     started = time.perf_counter()
-    _arm_stack_dump()
     try:
         yield
     finally:
-        faulthandler.cancel_dump_traceback_later()
         _log(f"{step}: {time.perf_counter() - started:.1f} s")
 
 
