@@ -1,0 +1,174 @@
+# Esteira de segurança do OKFBro, separada do instalador: dependências (OSV-Scanner),
+# segredos (gitleaks), código (Semgrep) e licenças das dependências npm de produção.
+# Roda em cada pull request, em cada push na main e toda segunda-feira. Os relatórios
+# são artefatos da execução. Só a varredura de segredos derruba a execução.
+# Veja "Esteira no GitHub Actions" no README.
+name: Segurança
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seguranca-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependencias:
+    name: Dependências (OSV-Scanner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Compilado na versão fixada. O Go confere cada módulo no banco de checksums.
+      - name: Instalar o OSV-Scanner v2.7.1
+        run: |
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Varrer os lockfiles
+        run: |
+          set +e
+          osv-scanner scan source \
+            --lockfile=package-lock.json \
+            --lockfile='requirements.txt:apps/desktop/scripts/requirements-runtime.txt' \
+            --format json --output-file osv-dependencias.json
+          status=$?
+          set -e
+          # 0: sem achados. 1: há achados, e eles estão no relatório. Só outros códigos são falha.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+
+      - name: Resumo no painel da execução
+        if: always()
+        run: |
+          {
+            echo "## Dependências (OSV-Scanner)"
+            echo
+            jq -r '"Vulnerabilidades encontradas: \([.results[]?.packages[]?.vulnerabilities[]?] | length)"' osv-dependencias.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o relatório
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seguranca-dependencias
+          path: osv-dependencias.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  segredos:
+    name: Segredos (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # o gitleaks lê todo o histórico
+
+      - name: Instalar o gitleaks v8.30.1
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      # Sai com código 1 quando acha segredo: é a única verificação que derruba a execução.
+      - name: Procurar segredos no histórico
+        run: gitleaks git --redact --report-format json --report-path gitleaks-report.json .
+
+      - name: Guardar o relatório
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seguranca-segredos
+          path: gitleaks-report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  codigo:
+    name: Código (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Instalar o Semgrep v1.189.0
+        run: python -m pip install --disable-pip-version-check semgrep==1.189.0
+
+      # Sem --error, o Semgrep grava o relatório e sai com 0 mesmo quando há achados.
+      - name: Procurar padrões de risco
+        env:
+          SEMGREP_SEND_METRICS: 'off'
+        run: semgrep scan --config p/javascript --config p/typescript --config p/python --metrics=off --json --output semgrep.json .
+
+      - name: Resumo no painel da execução
+        if: always()
+        run: |
+          {
+            echo "## Código (Semgrep)"
+            echo
+            jq -r '"Achados: \(.results | length)"' semgrep.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o relatório
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seguranca-codigo
+          path: semgrep.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  licencas:
+    name: Licenças (npm de produção)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # Só as dependências de produção: são elas que entram no app.asar.
+      - name: Instalar as dependências de produção
+        run: npm ci --omit=dev
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Inventário com licenças (SBOM)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: licencas-npm.cdx.json
+          upload-artifact: 'false'
+
+      - name: Resumo no painel da execução
+        if: always()
+        run: |
+          {
+            echo "## Licenças (npm de produção)"
+            echo
+            jq -r '"Componentes: \(.components | length); sem licença declarada: \([.components[] | select(((.licenses // []) | length) == 0)] | length)"' licencas-npm.cdx.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o inventário
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seguranca-licencas-npm
+          path: licencas-npm.cdx.json
+          if-no-files-found: warn
+          retention-days: 30

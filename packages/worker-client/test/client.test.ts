@@ -161,4 +161,16 @@ describe('WorkerClient', () => {
     expect((await failure(worker.request('echo'))).kind).toBe('closed');
     expect(worker.running).toBe(false);
   });
+
+  it('põe uma thread no BLAS e no OpenMP do worker, e o comando pode trocar isso', async () => {
+    const worker = client();
+    await expect(worker.request<string | null>('env', { name: 'OPENBLAS_NUM_THREADS' })).resolves.toBe(
+      process.env.OPENBLAS_NUM_THREADS ?? '1',
+    );
+    await expect(worker.request<string | null>('env', { name: 'OMP_NUM_THREADS' })).resolves.toBe(
+      process.env.OMP_NUM_THREADS ?? '1',
+    );
+    const custom = client({ command: { command: process.execPath, args: [fakeWorker], env: { OPENBLAS_NUM_THREADS: '4' } } });
+    await expect(custom.request<string | null>('env', { name: 'OPENBLAS_NUM_THREADS' })).resolves.toBe('4');
+  });
 });

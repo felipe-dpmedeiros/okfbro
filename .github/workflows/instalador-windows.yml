@@ -1,13 +1,18 @@
 # Instalador piloto do OKFBro para Windows: NSIS por usuário, x64 e sem assinatura.
 # Monta o Python embutido, empacota, confere o app desempacotado, instala como um
-# usuário comum (em %LOCALAPPDATA%\Programs\okfbro), confere o app instalado e
-# publica o .exe como artefato da execução. Veja "Empacotar" no README.
+# usuário comum (em %LOCALAPPDATA%\Programs\okfbro), confere o app instalado e o
+# portátil, gera o SBOM do que foi empacotado e guarda as provas como artefatos.
+# A varredura de vulnerabilidades roda no job seguinte. Veja "Esteira no GitHub
+# Actions" no README.
 name: Instalador Windows (piloto)
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     tags: ['v*']
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -19,7 +24,7 @@ concurrency:
 jobs:
   instalador:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -59,13 +64,94 @@ jobs:
           node apps/desktop/scripts/check-packaged.mjs $exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: SHA-256 do instalador
+      - name: Conferir o portátil
         shell: pwsh
-        run: Get-FileHash apps/desktop/release/OKFBro-*-setup-x64.exe -Algorithm SHA256 | Format-List
+        run: |
+          $portatil = Get-ChildItem apps/desktop/release -Filter 'OKFBro-*-portable-x64.exe' | Select-Object -First 1
+          if (-not $portatil) { throw 'O portátil não foi gerado.' }
+          $caminho = $portatil.FullName
+          node apps/desktop/scripts/check-packaged.mjs $caminho
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Pasta das provas
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path evidencias | Out-Null
+
+      # SBOM do que foi empacotado: o Python embutido e os arquivos soltos no disco.
+      # O app.asar não entra aqui, então as dependências JavaScript ficam de fora.
+      - name: SBOM do pacote
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: apps/desktop/release/win-unpacked
+          format: cyclonedx-json
+          output-file: evidencias/sbom-pacote-windows.cdx.json
+          upload-artifact: 'false'
+
+      - name: SHA-256 dos arquivos entregues
+        shell: pwsh
+        run: |
+          $arquivos = Get-ChildItem apps/desktop/release -File | Where-Object {
+            $_.Name -match '^OKFBro-.*-(setup|portable)-x64\.exe$' -or $_.Name -match '^OKFBro-.*-win-x64\.zip$'
+          }
+          if (-not $arquivos) { throw 'Nenhum arquivo entregue foi encontrado.' }
+          $linhas = foreach ($arquivo in $arquivos) {
+            '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $arquivo.FullName).Hash.ToLower(), $arquivo.Name
+          }
+          $linhas | Set-Content -Encoding utf8 evidencias/SHA256SUMS.txt
+          $linhas
+
+      - name: Guardar as provas (SBOM e SHA-256)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: okfbro-evidencias-windows
+          path: evidencias/
+          if-no-files-found: error
+          retention-days: 30
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OKFBro-instalador-windows
           path: apps/desktop/release/OKFBro-*-setup-x64.exe
           if-no-files-found: error
+          retention-days: 30
+
+  # Varre o SBOM do pacote contra vulnerabilidades. Roda num Linux, onde o
+  # anchore/scan-action é documentado; o SBOM é só um arquivo JSON.
+  vulnerabilidades-pacote:
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar as provas do pacote
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: okfbro-evidencias-windows
+          path: evidencias
+
+      # Não derruba a execução: o relatório é o resultado. O limite de gravidade ainda será definido.
+      - name: Vulnerabilidades no SBOM (Grype)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: evidencias/sbom-pacote-windows.cdx.json
+          output-format: json
+          output-file: evidencias/grype-pacote-windows.json
+          fail-build: 'false'
+
+      - name: Resumo no painel da execução
+        if: always()
+        run: |
+          {
+            echo "## Pacote Windows: vulnerabilidades (Grype) e licenças (SBOM)"
+            echo
+            jq -r '(.matches // []) as $m | if ($m | length) == 0 then "Vulnerabilidades: nenhuma encontrada." else ("Vulnerabilidades por gravidade:", ($m | group_by(.vulnerability.severity) | map("- " + (.[0].vulnerability.severity // "sem gravidade") + ": " + (length | tostring)) | .[])) end' evidencias/grype-pacote-windows.json
+            jq -r '"Componentes no SBOM: \((.components // []) | length); sem licença declarada: \([(.components // [])[] | select(((.licenses // []) | length) == 0)] | length)"' evidencias/sbom-pacote-windows.cdx.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o relatório do Grype
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: okfbro-vulnerabilidades-pacote
+          path: evidencias/grype-pacote-windows.json
+          if-no-files-found: warn
           retention-days: 30

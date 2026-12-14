@@ -152,7 +152,7 @@ Para conferir um app já instalado, passe o executável. No PowerShell:
 npm run check:packaged -w @okfbro/desktop -- "$env:LOCALAPPDATA\Programs\okfbro\OKFBro.exe"
 ```
 
-No GitHub Actions, o workflow [`instalador-windows.yml`](.github/workflows/instalador-windows.yml) gera o instalador num `windows-latest`. Depois instala em modo silencioso, confere o app instalado e guarda o `.exe` como artefato por 30 dias. Ele roda à mão (Run workflow) ou numa tag `v*`.
+No GitHub Actions, o workflow [`instalador-windows.yml`](.github/workflows/instalador-windows.yml) gera os três arquivos num `windows-latest`. Depois instala o `.exe` em modo silencioso, confere o app instalado e o portátil, e guarda como artefatos, por 30 dias, o instalador, o SBOM e o SHA-256 dos três arquivos. Ele roda em cada pull request, toda segunda-feira, à mão (Run workflow) e numa tag `v*`. A seção [Esteira no GitHub Actions](#esteira-no-github-actions) explica o resto.
 
 No teste de campo, observe:
 
@@ -178,7 +178,7 @@ A assinatura fica para quando a identidade estiver decidida (seção 12 do plano
 - **OCR com limites.** O OCR lê páginas sem texto, mas não vê negrito nem recuo: um parágrafo recuado pode sair junto com o item anterior, e os títulos são reconhecidos só pelo tamanho da letra. Tabelas de páginas digitalizadas saem como linhas de texto, então confira com a página. A precisão foi medida só em páginas geradas pelo teste, limpas e degradadas (rotação, borrão, ruído, JPEG); ainda não foi medida em digitalizações reais da equipe. O Docling, que faria o layout completo, continua fora do app porque pesa de 1,5 a 2 GB.
 - **Licenças para revisão.** Os modelos do RapidOCR são Apache-2.0, como diz o aviso `MODEL_LICENSES.md` do próprio pacote. O OpenCV redistribui o FFmpeg sob LGPL 2.1 (aviso em `cv2/LICENSE-3RD-PARTY.txt`, dentro do Python embutido). O jurídico precisa revisar isso antes de distribuir o instalador.
 - **Login pelo navegador.** Precisa do Client ID de um GitHub App da organização, com device flow ligado. Sem ele, use um token fine-grained só no repositório do vault, com Contents e Pull requests em leitura e escrita.
-- **Instalador piloto sem assinatura e ainda não testado num Windows.** O `.exe` foi gerado num Mac, e o app empacotado só foi conferido no Mac. O OCR também só foi conferido no Mac: o onnxruntime e o OpenCV carregam DLLs no Windows, e isso não foi testado. O workflow do GitHub Actions confere o app instalado no Windows, mas ainda não rodou, porque o repositório ainda não está no GitHub.
+- **Instalador piloto sem assinatura e ainda não testado num Windows.** O `.exe` foi gerado num Mac, e o app empacotado só foi conferido no Mac. O OCR também só foi conferido no Mac: o onnxruntime e o OpenCV carregam DLLs no Windows, e isso não foi testado. O workflow do GitHub Actions monta, instala e confere o app no Windows, mas esse teste ainda não rodou em nenhuma execução.
 - **Visual C++ no Windows.** O onnxruntime, que roda o OCR, carrega o `msvcp140.dll` do Visual C++ 2015-2022, e o pacote não o traz. Numa máquina sem esse runtime, o OCR não carrega: a página digitalizada volta ao aviso antigo, entra como figura e a conferência manda revisar. Confirme isso no teste de campo.
 - **Primeira abertura de um vault mantido à mão.** O app pode propor regenerar vários `index.md`, porque passa a escrevê-los no formato dele. Confira a mudança antes de publicar.
 
@@ -190,3 +190,20 @@ A assinatura fica para quando a identidade estiver decidida (seção 12 do plano
 - Nada vai direto para a branch principal: toda publicação é uma proposta para revisão.
 - O worker Python não acessa a rede. No app empacotado ele roda com `-I`, para o Python da máquina não interferir.
 - No app empacotado, os fuses do Electron desligam o modo `ELECTRON_RUN_AS_NODE`, o `NODE_OPTIONS` e os argumentos de depuração, e o app só carrega código do `app.asar`.
+
+### Esteira no GitHub Actions
+
+Os relatórios de cada execução ficam em **Artifacts**, na aba Actions do repositório. O resumo de cada job aparece no painel da execução.
+
+- [`seguranca.yml`](.github/workflows/seguranca.yml) roda em cada pull request, em cada push na `main` e toda segunda-feira:
+  - **Dependências:** OSV-Scanner sobre o `package-lock.json` e o `requirements-runtime.txt`, que fixa os pacotes Python por versão e hash.
+  - **Segredos:** gitleaks no histórico de commits. É a única verificação que derruba a execução, e só quando acha um segredo.
+  - **Código:** Semgrep com as regras públicas de JavaScript, TypeScript e Python.
+  - **Licenças:** inventário das dependências npm de produção, com a licença que cada uma declara.
+- [`instalador-windows.yml`](.github/workflows/instalador-windows.yml) monta o instalador e o portátil, testa os dois no Windows, confere o app instalado e gera o SBOM do que foi empacotado. O Grype varre esse SBOM contra vulnerabilidades, e o SHA-256 dos três arquivos fica registrado.
+
+O SBOM do pacote cobre o Python embutido e os arquivos soltos no disco. O código JavaScript fica dentro do `app.asar`, por isso as dependências JavaScript são conferidas pelo lockfile, na varredura de dependências.
+
+Hoje, os achados de vulnerabilidade e de código só geram relatório. O limite de gravidade que deve falhar a execução ainda não foi decidido.
+
+Uma execução verde não prova que o app é seguro. A auditoria de segurança feita antes desta esteira ainda tem achados abertos, o instalador não é assinado, e o runner do GitHub não tem o proxy nem o antivírus da empresa.

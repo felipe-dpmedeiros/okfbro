@@ -9,6 +9,7 @@ const fail = (id, code, message, data) => send({ jsonrpc: '2.0', id, error: { co
 const methods = {
   echo: (id, params) => reply(id, params ?? null),
   pid: (id) => reply(id, process.pid),
+  env: (id, params) => reply(id, process.env[params?.name] ?? null),
   noise: (id) => {
     process.stdout.write('isto não é JSON\n');
     reply(id, 'ok');

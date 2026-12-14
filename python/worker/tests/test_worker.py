@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -8,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from okfbro_worker import audit, docx, pdf
+from okfbro_worker import audit, docx, pdf, server
 from okfbro_worker.png import SIGNATURE
 
 from samples import EXPECTED_ARCHITECTURE_MD, EXPECTED_DOCX_MD, architecture_pdf, make_docx
@@ -183,6 +185,17 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(responses[8]["result"]["width"], 298)
             self.assertIsNone(responses[6]["result"])
             self.assertTrue(progress and all(p["params"]["id"] == 4 for p in progress))
+
+    def test_each_request_logs_its_start_and_end(self) -> None:
+        # Numa falha de CI, esses avisos mostram qual pedido começou e não terminou.
+        request = json.dumps({"jsonrpc": "2.0", "id": 7, "method": "worker.info"}) + "\n"
+        stdout = io.BytesIO()
+        log = io.StringIO()
+        with contextlib.redirect_stderr(log):
+            server.Server(io.BytesIO(request.encode()), stdout).serve()
+        self.assertIn("pedido worker.info (7) começou", log.getvalue())
+        self.assertRegex(log.getvalue(), r"pedido worker\.info \(7\) terminou em \d+\.\d s")
+        self.assertIn('"id": 7', stdout.getvalue().decode())
 
     def test_shutdown_with_stdin_still_open(self) -> None:
         # A thread de leitura fica parada no stdin aberto. Antes, o Python abortava

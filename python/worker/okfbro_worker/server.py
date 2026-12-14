@@ -13,6 +13,7 @@ mata o processo e abre outro.
 from __future__ import annotations
 
 import contextlib
+import faulthandler
 import importlib.metadata
 import json
 import os
@@ -20,6 +21,7 @@ import platform
 import queue
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 from typing import Any, BinaryIO, Callable, NoReturn
@@ -129,6 +131,34 @@ METHODS: dict[str, Handler] = {
 }
 
 
+# Um pedido que passa deste tempo tem a pilha de todas as threads escrita no stderr. Não
+# interrompe nada: só mostra onde o worker está parado.
+REQUEST_STACK_AFTER_S = 60
+
+
+def _log(message: str) -> None:
+    """Linha de diagnóstico no stderr. O app a mostra com o prefixo [worker]."""
+    print(message, file=sys.stderr, flush=True)
+
+
+def _request_label(line: bytes) -> tuple[str, Any]:
+    """Método e id de um pedido, só para o log. Um pedido que não é JSON vira "(inválido)"."""
+    try:
+        message = json.loads(line.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return "(inválido)", None
+    if not isinstance(message, dict):
+        return "(inválido)", None
+    return str(message.get("method", "?")), message.get("id")
+
+
+def _arm_request_stack() -> None:
+    try:
+        faulthandler.dump_traceback_later(REQUEST_STACK_AFTER_S, file=sys.stderr)
+    except (AttributeError, OSError, ValueError):
+        pass  # stderr sem descritor de arquivo (um teste que o troca por texto, por exemplo)
+
+
 class Server:
     def __init__(self, stdin: BinaryIO, stdout: BinaryIO) -> None:
         self.stdin = stdin
@@ -226,14 +256,28 @@ class Server:
         threading.Thread(target=self.read, name="stdin", daemon=True).start()
         while True:
             line = self.inbox.get()
-            if line is None or not self.handle(line):
+            if line is None or not self.timed_handle(line):
                 break
+
+    def timed_handle(self, line: bytes) -> bool:
+        """handle() com um aviso de início e outro de fim por pedido, no stderr."""
+        method, request_id = _request_label(line)
+        _log(f"pedido {method} ({request_id}) começou")
+        started = time.perf_counter()
+        _arm_request_stack()
+        try:
+            return self.handle(line)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+            _log(f"pedido {method} ({request_id}) terminou em {time.perf_counter() - started:.1f} s")
 
 
 def main() -> NoReturn:
     stdout = sys.stdout.buffer
     # Qualquer print de biblioteca vai para o stderr e não corrompe o protocolo.
     sys.stdout = sys.stderr
+    # Se o processo cair (falha nativa, por exemplo), a pilha vai para o stderr em vez de sumir.
+    faulthandler.enable(file=sys.stderr)
     code = 0
     try:
         Server(sys.stdin.buffer, stdout).serve()

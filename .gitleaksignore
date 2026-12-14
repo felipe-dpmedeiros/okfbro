@@ -1,0 +1,6 @@
+# Exceções verificadas à mão. Cada linha é a impressão digital de um achado do gitleaks.
+# Só entra aqui depois de conferir o conteúdo, e cada exceção precisa de um motivo.
+
+# conversion_engines.md, linha 220, no commit inicial d8cf781: tabela de benchmark de OCR.
+# A palavra "API" de "Mistral OCR API" casou com a regra. Não há credencial nessa linha.
+d8cf781e83a7bb92844c87f5fe80b80a53a5c1f0:research_notes/App desktop para gestão de OKF/conversion_engines.md:generic-api-key:220
