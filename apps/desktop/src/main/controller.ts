@@ -98,6 +98,18 @@ function within(dir: string, path: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
+/**
+ * Espera no máximo `ms`. Uma chamada de rede ou do sistema sem prazo pode travar o
+ * diagnóstico e o teste de fumaça para sempre; com o prazo, vira um erro com nome.
+ */
+function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<Awaited<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} não respondeu em ${Math.round(ms / 1000)} s`)), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 export class Controller implements Api {
   readonly #userData: string;
   readonly #settingsFile: string;
@@ -691,7 +703,7 @@ export class Controller implements Api {
 
     const { apiUrl } = this.#endpoints();
     try {
-      add('Proxy', null, `${apiUrl} → ${await session.defaultSession.resolveProxy(apiUrl)}`);
+      add('Proxy', null, `${apiUrl} → ${await withTimeout(session.defaultSession.resolveProxy(apiUrl), 10_000, 'a consulta ao proxy')}`);
     } catch (error) {
       add('Proxy', false, errorPayload(error).message);
     }
@@ -700,7 +712,7 @@ export class Controller implements Api {
       const started = Date.now();
       const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'okfbro' };
       if (this.#token) headers.Authorization = `Bearer ${this.#token}`;
-      const response = await net.fetch(`${apiUrl}/rate_limit`, { headers });
+      const response = await withTimeout(net.fetch(`${apiUrl}/rate_limit`, { headers }), 15_000, 'a API do GitHub');
       const body = (await response.json().catch(() => ({}))) as { resources?: { core?: { remaining?: number; limit?: number } } };
       const core = body.resources?.core;
       add(
@@ -731,7 +743,7 @@ export class Controller implements Api {
       }
     }
 
-    const vaultAvailable = await safeStorage.isAsyncEncryptionAvailable().catch(() => false);
+    const vaultAvailable = await withTimeout(safeStorage.isAsyncEncryptionAvailable(), 10_000, 'o cofre de senhas').catch(() => false);
     add('Cofre de senhas', vaultAvailable, vaultAvailable ? 'disponível para guardar o token' : 'indisponível: o login não fica guardado');
     add('Pasta do app', null, info.userData);
 
@@ -763,18 +775,24 @@ export class Controller implements Api {
   }
 
   /** Roda o ciclo principal sem janela: abrir vault, converter, auditar, salvar e validar. */
-  async smoke(options: { vault: string; document: string; scanned?: string }): Promise<Record<string, unknown>> {
+  async smoke(options: { vault: string; document: string; scanned?: string; onStage?: (name: string) => void }): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {};
+    const stage = (name: string) => options.onStage?.(name);
     {
+      stage('conferindo o Python embutido');
       out.worker = await this.#workerSummary();
+      stage('abrindo o vault de teste');
       const vault = await this.openVault(options.vault);
       out.vault = { files: vault.files, concepts: vault.concepts.length, errors: vault.counts.errors };
+      stage('lendo o PDF digital');
       const info = await this.inspectDocument(options.document);
       out.document = { pages: info.pages, date: info.documentDate, title: info.title };
+      stage('convertendo o PDF digital');
       const session = await this.convertDocument({ path: options.document, folder: 'arquitetura', title: info.title ?? 'Documento' });
       out.conversion = { slug: session.slug, verdict: session.audit.verdict, coverage: session.audit.coverage, figures: session.result.figures.length };
       if (options.scanned) {
         // Página digitalizada: o OCR do pacote precisa ler a página, com os acentos.
+        stage('convertendo a página digitalizada (OCR)');
         const scan = await this.convertDocument({ path: options.scanned, folder: 'digitalizado', title: 'Digitalizado' });
         const read = scan.result.ocr?.pages[0];
         out.scanned = {
@@ -784,8 +802,10 @@ export class Controller implements Api {
           accents: (read?.text ?? '').includes('transações'),
         };
       }
+      stage('desenhando a página');
       const page = await this.renderPage(session.id, 1);
       out.pageImage = page.length;
+      stage('salvando e validando o vault');
       const saved = await this.saveDocument({
         sessionId: session.id,
         folder: 'arquitetura',
@@ -799,6 +819,7 @@ export class Controller implements Api {
       });
       out.saved = { concept: saved.conceptPath, written: saved.written.length, errors: saved.summary.counts.errors, warnings: saved.summary.counts.warnings };
       out.findings = saved.summary.findings.filter((finding) => finding.level !== 'info');
+      stage('conferindo o diagnóstico');
       out.diagnostics = (await this.runDiagnostics()).checks.map((check) => `${check.name}: ${check.ok}`);
       out.files = await readdir(join(options.vault, 'arquitetura'));
       return out;

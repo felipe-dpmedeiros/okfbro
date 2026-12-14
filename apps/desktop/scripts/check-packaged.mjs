@@ -61,6 +61,18 @@ function report(stdout) {
   }
 }
 
+/** As últimas `count` linhas de um texto. */
+function ultimas(text, count) {
+  return text.split(/\r?\n/).slice(-count).join('\n');
+}
+
+/** As linhas de etapa e de erro do app, que se perdem num log grande, seguidas do fim do log. */
+function etapasEErros(text) {
+  const lines = text.split(/\r?\n/);
+  const marcadas = lines.filter((line) => /\[teste de fumaça\]|\[worker\]|\[ERROR|\[FATAL/.test(line));
+  return [...marcadas.slice(-300), '... últimas linhas do log:', ...lines.slice(-60)].join('\n');
+}
+
 async function main() {
   const executable = resolve(process.argv[2] ?? defaultExecutable());
   if (!existsSync(executable)) {
@@ -78,7 +90,8 @@ async function main() {
   // embutido roda com -I e precisa ignorá-las. Sem o -I, o Python nem abriria.
   const cwd = mkdtempSync(join(tmpdir(), 'okfbro-check-'));
   const bogus = join(cwd, 'nao-existe');
-  const env = { ...process.env, PYTHONHOME: bogus, PYTHONPATH: bogus };
+  // ELECTRON_ENABLE_LOGGING manda o log do Chromium para o stderr; ele só aparece se a conferência falhar.
+  const env = { ...process.env, PYTHONHOME: bogus, PYTHONPATH: bogus, ELECTRON_ENABLE_LOGGING: '1' };
   delete env.OKFBRO_PYTHON;
   delete env.ELECTRON_RUN_AS_NODE;
 
@@ -112,7 +125,7 @@ async function main() {
   for (const item of checks) console.log(`${item.ok ? '[ok]   ' : '[falha]'} ${item.text}`);
   const passed = checks.every((item) => item.ok);
   if (!passed) {
-    console.error('\nSaída do app:\n' + result.stdout + '\nErros do app:\n' + result.stderr);
+    console.error('\nSaída do app (fim):\n' + ultimas(result.stdout, 300) + '\nErros e etapas do app:\n' + etapasEErros(result.stderr));
     console.error('App empacotado reprovado.');
     return 1;
   }

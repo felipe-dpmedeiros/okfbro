@@ -12,6 +12,10 @@ const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${
 /** Só em desenvolvimento: abre a janela, grava uma imagem dela e sai (para conferir a interface sem mexer no mouse). */
 const CAPTURE = app.isPackaged ? undefined : option('capture');
 const TEMPORARY_PREFIX = 'okfbro-smoke-';
+/** Teto do teste de fumaça, abaixo dos 5 minutos que o check-packaged dá ao app. */
+const SMOKE_LIMIT_MS = 4 * 60_000;
+/** Última etapa iniciada pelo teste de fumaça: é ela que aparece se o teste travar. */
+let smokeStage = 'iniciando o app';
 
 if (SMOKE) {
   // Sem janela de erro no teste de fumaça: o Electron mostraria um diálogo modal e o
@@ -25,6 +29,11 @@ if (SMOKE) {
   // O diagnóstico consulta o cofre de senhas. No Mac, cada build novo tem outra assinatura
   // ad hoc, e o Keychain pararia o teste num pedido de permissão. Aqui o cofre é simulado.
   app.commandLine.appendSwitch('use-mock-keychain');
+  // Se alguma etapa travar, o app sai com 1 e diz em qual parou. Sem isso, o check-packaged
+  // só veria o SIGTERM depois de 5 minutos, sem nenhuma pista.
+  setTimeout(() => {
+    process.stderr.write(`[teste de fumaça] passou de ${SMOKE_LIMIT_MS / 60_000} min parado na etapa: ${smokeStage}\n`, () => app.exit(1));
+  }, SMOKE_LIMIT_MS);
 }
 
 if (SMOKE || CAPTURE) {
@@ -162,7 +171,15 @@ async function smoke(controller: Controller): Promise<number> {
   const pdf = join(work, 'Arquitetura Sistema X v3 FINAL (1).pdf');
   await writeFile(pdf, architecturePdf());
   try {
-    const result = await controller.smoke({ vault, document: pdf, scanned: option('ocr-sample') });
+    const result = await controller.smoke({
+      vault,
+      document: pdf,
+      scanned: option('ocr-sample'),
+      onStage: (name) => {
+        smokeStage = name;
+        console.error(`[teste de fumaça] ${name}`);
+      },
+    });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     const saved = result.saved as { errors: number } | undefined;
     const conversion = result.conversion as { verdict: string } | undefined;
