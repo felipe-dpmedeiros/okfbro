@@ -202,7 +202,17 @@ export class WorkerClient {
     const { command, args, cwd, env } = this.#command;
     const child = spawn(command, args, {
       cwd,
-      env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1', ...env },
+      // Pede uma thread só ao OpenBLAS, dentro do numpy, para ele não abrir o pool de threads
+      // ao carregar (o carregamento do numpy travou na CI do Windows). Os padrões vêm antes do
+      // ambiente do pai: uma variável definida pelo usuário ainda prevalece.
+      env: {
+        OPENBLAS_NUM_THREADS: '1',
+        OMP_NUM_THREADS: '1',
+        ...process.env,
+        PYTHONIOENCODING: 'utf-8',
+        PYTHONUNBUFFERED: '1',
+        ...env,
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });

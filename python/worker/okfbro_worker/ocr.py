@@ -26,13 +26,19 @@ from typing import Any
 OCR_DPI = 200
 LANGUAGE = "pt"
 MODEL = "PP-OCRv6 small, multilíngue (pt)"
+# Prazo para o numpy e o motor carregarem. Na CI do Windows, o primeiro `import numpy`
+# ficou parado por mais de 3 minutos, sem erro. Passado o prazo, a página sai sem OCR,
+# com aviso, e o worker segue em vez de travar a conversão inteira.
+OCR_LOAD_TIMEOUT_S = 120
 
 _lock = threading.Lock()
-_engine: Any = None
+_loader: threading.Thread | None = None  # o thread que carrega o numpy e o motor
+_loaded: dict[str, Any] = {}  # "engine", ou "erro", quando o carregamento termina
+_timed_out = False  # passou do prazo: as páginas seguintes não esperam de novo
 
 
 class OcrUnavailable(Exception):
-    """O motor não roda neste pacote: falta o rapidocr ou o onnxruntime."""
+    """O motor não roda neste computador: falta um pacote, ou o carregamento não terminou."""
 
 
 @dataclass(frozen=True)
@@ -72,23 +78,59 @@ def available() -> bool:
     return version() is not None
 
 
-def _get_engine() -> Any:
-    global _engine
+def _build_engine() -> Any:
+    """Importa o numpy e o RapidOCR e cria o motor. Pode levar segundos, ou travar (ver OCR_LOAD_TIMEOUT_S)."""
+    with watched("importando o numpy"):
+        import numpy  # noqa: F401
+    with watched("importando o RapidOCR"):
+        from rapidocr import RapidOCR
+    _log("criando o motor, que carrega os modelos")
+    started = time.perf_counter()
+    engine = RapidOCR(params={"Rec.lang_type": LANGUAGE, "Global.log_level": "warning"})
+    _log(f"motor criado em {time.perf_counter() - started:.1f} s")
+    return engine
+
+
+def _load_engine() -> None:
+    """Corpo do thread de carregamento: guarda o motor, ou o motivo de não haver motor, em `_loaded`."""
+    try:
+        _loaded["engine"] = _build_engine()
+    except ImportError as exc:
+        _loaded["erro"] = OcrUnavailable(f"o OCR não está instalado neste computador: {exc}")
+    except Exception as exc:
+        _loaded["erro"] = exc
+
+
+def _ensure_ready() -> Any:
+    """O motor, pronto. Quem espera fica no máximo OCR_LOAD_TIMEOUT_S; depois disso o OCR fica indisponível."""
+    global _loader, _timed_out
     with _lock:
-        if _engine is None:
-            try:
-                from rapidocr import RapidOCR
-            except ImportError as exc:
-                raise OcrUnavailable(f"o OCR não está instalado neste computador: {exc}") from exc
-            _log("criando o motor, que carrega os modelos")
-            started = time.perf_counter()
-            _engine = RapidOCR(params={"Rec.lang_type": LANGUAGE, "Global.log_level": "warning"})
-            _log(f"motor criado em {time.perf_counter() - started:.1f} s")
-        return _engine
+        if "engine" in _loaded:
+            return _loaded["engine"]
+        if "erro" in _loaded:
+            raise _loaded["erro"]
+        if _timed_out:
+            raise OcrUnavailable(f"o carregamento do OCR passou de {OCR_LOAD_TIMEOUT_S} s e não terminou")
+        if _loader is None:
+            _loader = threading.Thread(target=_load_engine, name="ocr-carregamento", daemon=True)
+            _loader.start()
+        loader = _loader
+    loader.join(OCR_LOAD_TIMEOUT_S)
+    with _lock:
+        if "engine" in _loaded:
+            return _loaded["engine"]
+        if "erro" in _loaded:
+            raise _loaded["erro"]
+        if loader.is_alive():
+            _timed_out = True
+            _log(f"o carregamento passou de {OCR_LOAD_TIMEOUT_S} s; o OCR fica desligado neste processo")
+            raise OcrUnavailable(f"o carregamento do OCR passou de {OCR_LOAD_TIMEOUT_S} s e não terminou")
+        raise OcrUnavailable("o carregamento do OCR terminou sem motor")
 
 
 def render(page: Any) -> Any:
     """Página renderizada a OCR_DPI, como array numpy em BGR (a ordem que o OpenCV usa)."""
+    _ensure_ready()  # o numpy só é importado aqui, depois do carregamento com prazo
     import numpy as np
     import pypdfium2.raw as raw
 
@@ -105,8 +147,9 @@ def render(page: Any) -> Any:
 
 def recognize(image: Any) -> list[Line]:
     """Linhas de texto da imagem, na ordem que o motor devolve (sem reordenar)."""
+    engine = _ensure_ready()
     with watched("reconhecendo a página"):
-        output = _get_engine()(image)
+        output = engine(image)
     texts = list(output.txts or [])
     scores = [float(score) for score in (output.scores or [])]
     boxes = [] if output.boxes is None else list(output.boxes)

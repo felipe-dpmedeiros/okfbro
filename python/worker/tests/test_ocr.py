@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from okfbro_worker import audit, ocr, pdf, server
 from okfbro_worker.errors import WorkerError
@@ -85,6 +88,84 @@ class ScannedPageTests(unittest.TestCase):
         self.assertEqual(info["engines"]["ocr"]["engine"], "rapidocr")
         self.assertEqual(info["engines"]["ocr"]["language"], "pt")
         self.assertTrue(info["engines"]["ocr"]["available"])
+
+
+def _fresh(**changes):
+    """Estado do carregamento zerado para o teste, com os valores pedidos."""
+    return mock.patch.multiple(ocr, _loader=None, _timed_out=False, _loaded={}, **changes)
+
+
+def _raising(error: BaseException):
+    def build():
+        raise error
+
+    return build
+
+
+class OcrLoadTests(unittest.TestCase):
+    # O carregamento tem prazo: um numpy travado não pode prender o worker.
+
+    def test_engine_is_loaded_once_and_reused(self) -> None:
+        engine = object()
+        builds = []
+
+        def build():
+            builds.append(engine)
+            return engine
+
+        with _fresh(_build_engine=build):
+            self.assertIs(ocr._ensure_ready(), engine)
+            self.assertIs(ocr._ensure_ready(), engine)
+        self.assertEqual(len(builds), 1)
+
+    def test_missing_package_means_no_ocr(self) -> None:
+        with _fresh(_build_engine=_raising(ImportError("sem rapidocr"))):
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr._ensure_ready()
+
+    def test_other_errors_come_through_unchanged(self) -> None:
+        error = RuntimeError("modelo corrompido")
+        with _fresh(_build_engine=_raising(error)):
+            with self.assertRaises(RuntimeError) as caught:
+                ocr._ensure_ready()
+        self.assertIs(caught.exception, error)
+
+    def test_thread_that_dies_without_a_result_is_unavailable(self) -> None:
+        with _fresh(_build_engine=_raising(SystemExit(1))):
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr._ensure_ready()
+
+    def test_a_stuck_load_is_abandoned_at_the_deadline(self) -> None:
+        release = threading.Event()
+
+        def stuck() -> object:
+            release.wait(30)
+            return object()
+
+        with _fresh(OCR_LOAD_TIMEOUT_S=0.2, _build_engine=stuck):
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr._ensure_ready()
+            started = time.perf_counter()
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr._ensure_ready()  # a página seguinte não espera o prazo de novo
+            self.assertLess(time.perf_counter() - started, 0.15)
+            release.set()
+            ocr._loader.join(5)
+
+    def test_a_load_that_finishes_late_is_used(self) -> None:
+        release = threading.Event()
+        engine = object()
+
+        def slow() -> object:
+            release.wait(30)
+            return engine
+
+        with _fresh(OCR_LOAD_TIMEOUT_S=0.1, _build_engine=slow):
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr._ensure_ready()
+            release.set()
+            ocr._loader.join(5)
+            self.assertIs(ocr._ensure_ready(), engine)
 
 
 class AuditVerdictTests(unittest.TestCase):
