@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
-import { lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +22,7 @@ if (SMOKE) {
   // app ficaria parado até alguém clicar. O erro vai para o stderr e o app sai com 1.
   const fail = (error: unknown) => {
     console.error(error);
+    writeSmokeReport(JSON.stringify({ erro: smokeErrorText(error) }, null, 2));
     app.exit(1);
   };
   process.on('uncaughtException', fail);
@@ -30,9 +31,11 @@ if (SMOKE) {
   // ad hoc, e o Keychain pararia o teste num pedido de permissão. Aqui o cofre é simulado.
   app.commandLine.appendSwitch('use-mock-keychain');
   // Se alguma etapa travar, o app sai com 1 e diz em qual parou. Sem isso, o check-packaged
-  // só veria o SIGTERM depois de 5 minutos, sem nenhuma pista.
+  // só veria o SIGTERM depois de 10 minutos, sem nenhuma pista.
   setTimeout(() => {
-    process.stderr.write(`[teste de fumaça] passou de ${SMOKE_LIMIT_MS / 60_000} min parado na etapa: ${smokeStage}\n`, () => app.exit(1));
+    const message = `[teste de fumaça] passou de ${SMOKE_LIMIT_MS / 60_000} min parado na etapa: ${smokeStage}`;
+    writeSmokeReport(JSON.stringify({ erro: message }, null, 2));
+    process.stderr.write(`${message}\n`, () => app.exit(1));
   }, SMOKE_LIMIT_MS);
 }
 
@@ -180,7 +183,9 @@ async function smoke(controller: Controller): Promise<number> {
         console.error(`[teste de fumaça] ${name}`);
       },
     });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    const text = `${JSON.stringify(result, null, 2)}\n`;
+    process.stdout.write(text);
+    writeSmokeReport(text);
     const saved = result.saved as { errors: number } | undefined;
     const conversion = result.conversion as { verdict: string } | undefined;
     const worker = result.worker as { bundled: boolean } | undefined;
@@ -195,6 +200,26 @@ async function smoke(controller: Controller): Promise<number> {
   }
 }
 
+/**
+ * O relatório do teste de fumaça também vai para o arquivo de --smoke-report, se ele foi dado.
+ * O portátil abre o app de dentro e não repassa a saída dele; o arquivo é como o check-packaged
+ * lê o resultado nesse caso.
+ */
+function writeSmokeReport(text: string): void {
+  const file = option('smoke-report');
+  if (!SMOKE || !file) return;
+  try {
+    writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+  } catch (error) {
+    console.error(`Não foi possível gravar o relatório em ${file}:`, error);
+  }
+}
+
+/** O erro do teste de fumaça como texto, para o relatório. */
+function smokeErrorText(error: unknown): string {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error);
+}
+
 void app.whenReady().then(async () => {
   const controller = new Controller();
   await controller.init();
@@ -205,6 +230,7 @@ void app.whenReady().then(async () => {
       code = await smoke(controller);
     } catch (error) {
       console.error(error);
+      writeSmokeReport(JSON.stringify({ erro: smokeErrorText(error) }, null, 2));
     }
     await controller.dispose();
     await removeTemporaryProfile();

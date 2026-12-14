@@ -7,7 +7,7 @@
 //   node scripts/check-packaged.mjs                procura em release/ o app desta plataforma
 //   node scripts/check-packaged.mjs <executável>   confere outro app, por exemplo o instalado
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +28,11 @@ function defaultExecutable() {
   return join(release, 'linux-unpacked', 'okfbro');
 }
 
-function run(executable, cwd, env) {
+function run(executable, cwd, env, reportFile) {
   return new Promise((done, failed) => {
-    const child = spawn(executable, ['--smoke', `--ocr-sample=${SCANNED_SAMPLE}`], { cwd, env, windowsHide: true });
+    // O relatório também vai para um arquivo: o portátil abre o app de dentro e não repassa a saída.
+    const args = ['--smoke', `--ocr-sample=${SCANNED_SAMPLE}`, `--smoke-report=${reportFile}`];
+    const child = spawn(executable, args, { cwd, env, windowsHide: true });
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
@@ -57,6 +59,16 @@ function report(stdout) {
   if (start < 0 || end < start) return undefined;
   try {
     return JSON.parse(stdout.slice(start, end + 2));
+  } catch {
+    return undefined;
+  }
+}
+
+/** O relatório que o app grava em --smoke-report, ou undefined se ele não chegou a gravá-lo. */
+function readReport(file) {
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     return undefined;
   }
@@ -96,20 +108,25 @@ async function main() {
   // embutido roda com -I e precisa ignorá-las. Sem o -I, o Python nem abriria.
   const cwd = mkdtempSync(join(tmpdir(), 'okfbro-check-'));
   const bogus = join(cwd, 'nao-existe');
+  const reportFile = join(cwd, 'relatorio.json');
   // ELECTRON_ENABLE_LOGGING manda o log do Chromium para o stderr; ele só aparece se a conferência falhar.
   const env = { ...process.env, PYTHONHOME: bogus, PYTHONPATH: bogus, ELECTRON_ENABLE_LOGGING: '1' };
   delete env.OKFBRO_PYTHON;
   delete env.ELECTRON_RUN_AS_NODE;
 
   let result;
+  let written;
   try {
-    result = await run(executable, cwd, env);
+    result = await run(executable, cwd, env, reportFile);
+    written = readReport(reportFile);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-  const data = report(result.stdout);
+  // O arquivo vem primeiro: o portátil não repassa a saída do app ao processo que o abriu.
+  const data = written ?? report(result.stdout);
   const checks = [];
   const check = (ok, text) => checks.push({ ok: Boolean(ok), text });
+  if (data?.erro) check(false, `o teste de fumaça parou: ${String(data.erro).split('\n')[0]}`);
 
   const worker = data?.worker ?? {};
   check(worker.bundled === true, `worker embutido: ${worker.executable ?? worker.command ?? '?'}`);
@@ -132,6 +149,7 @@ async function main() {
   const passed = checks.every((item) => item.ok);
   if (!passed) {
     console.error('\nSaída do app (fim):\n' + ultimas(result.stdout, 300) + '\nErros e etapas do app:\n' + etapasEErros(result.stderr));
+    if (data?.erro) console.error(`Erro do app:\n${data.erro}`);
     console.error('App empacotado reprovado.');
     return 1;
   }
