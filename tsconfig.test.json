@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "paths": {
+      "@okfbro/okf-core": ["./packages/okf-core/src/index.ts"],
+      "@okfbro/okf-core/node": ["./packages/okf-core/src/node.ts"],
+      "@okfbro/worker-client": ["./packages/worker-client/src/index.ts"],
+      "@okfbro/github": ["./packages/github/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src", "packages/*/test"]
+}

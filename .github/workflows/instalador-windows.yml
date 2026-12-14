@@ -1,0 +1,71 @@
+# Instalador piloto do OKFBro para Windows: NSIS por usuário, x64 e sem assinatura.
+# Monta o Python embutido, empacota, confere o app desempacotado, instala como um
+# usuário comum (em %LOCALAPPDATA%\Programs\okfbro), confere o app instalado e
+# publica o .exe como artefato da execução. Veja "Empacotar" no README.
+name: Instalador Windows (piloto)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instalador-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # Monta o Python embutido (pip e bytecode do 3.12); não vai para o instalador.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Dependências
+        run: npm ci
+        env:
+          # O electron-builder baixa o Electron que empacota; o do node_modules não é usado aqui.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Downloads do Python embutido (cache)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/desktop/.cache/python
+          key: python-runtime-${{ hashFiles('apps/desktop/scripts/python-runtime.json') }}
+
+      - name: Empacotar e conferir o app desempacotado
+        run: npm run dist:win -w @okfbro/desktop
+
+      - name: Instalar por usuário (sem elevação) e conferir o app instalado
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/release -Filter 'OKFBro-*-setup-x64.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'O instalador não foi gerado.' }
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\okfbro\OKFBro.exe'
+          if (-not (Test-Path $exe)) { throw "O instalador não criou $exe" }
+          node apps/desktop/scripts/check-packaged.mjs $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: SHA-256 do instalador
+        shell: pwsh
+        run: Get-FileHash apps/desktop/release/OKFBro-*-setup-x64.exe -Algorithm SHA256 | Format-List
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OKFBro-instalador-windows
+          path: apps/desktop/release/OKFBro-*-setup-x64.exe
+          if-no-files-found: error
+          retention-days: 30

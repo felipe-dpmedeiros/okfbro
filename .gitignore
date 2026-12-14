@@ -1,0 +1,22 @@
+node_modules/
+dist/
+out/
+release/
+coverage/
+*.tsbuildinfo
+*.log
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+python/worker/.venv/
+
+# Runtime Python embutido (baixado pelos scripts, nunca versionado)
+apps/desktop/resources/python/
+apps/desktop/.cache/
+
+# Configuração local
+.env
+.env.*

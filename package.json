@@ -1,0 +1,26 @@
+{
+  "name": "okfbro",
+  "private": true,
+  "version": "0.1.0",
+  "description": "App desktop para converter, revisar e publicar vaults OKF (Open Knowledge Format).",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b packages/okf-core packages/okf-cli packages/worker-client packages/github",
+    "typecheck": "tsc -b packages/okf-core packages/okf-cli packages/worker-client packages/github && tsc -p tsconfig.test.json && tsc -p apps/desktop/tsconfig.node.json && tsc -p apps/desktop/tsconfig.web.json",
+    "test": "vitest run",
+    "okfbro": "tsx --conditions=okfbro-source packages/okf-cli/src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@okfbro/github",
+  "version": "0.1.0",
+  "description": "GitHub sem Git instalado: login por device flow, branches, commit único, PR em rascunho e cópia do vault pela API.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "okfbro-source": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

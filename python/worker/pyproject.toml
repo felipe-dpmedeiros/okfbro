@@ -1,0 +1,26 @@
+[project]
+name = "okfbro-worker"
+version = "0.1.0"
+description = "Worker Python do OKFBro: lê PDF e Word, converte para Markdown e audita a conversão. Fala JSON-RPC 2.0 por stdin/stdout."
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "pypdfium2>=5,<6",
+  # OCR de páginas digitalizadas: os modelos PP-OCRv6 vêm dentro do rapidocr.
+  "rapidocr>=3.10,<4",
+  "onnxruntime>=1.23,<2",
+]
+
+[project.optional-dependencies]
+# Motor avançado (tabelas e layout). Grande: instala PyTorch e modelos.
+docling = ["docling>=2"]
+
+[project.scripts]
+okfbro-worker = "okfbro_worker.__main__:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["okfbro_worker*"]

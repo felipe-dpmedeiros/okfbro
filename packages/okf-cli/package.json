@@ -1,0 +1,16 @@
+{
+  "name": "@okfbro/okf-cli",
+  "version": "0.1.0",
+  "description": "Linha de comando do OKFBro: validar, gerar índices e compilar o log de um vault OKF.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "okfbro": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@okfbro/okf-core": "*"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "okf_version": 0.2,
+  "files_checked": 3,
+  "errors": 0,
+  "warnings": 5,
+  "info": 0,
+  "findings": [
+    {
+      "path": "index.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W117",
+      "message": "quote okf_version as a string, for example \"0.3\" (section 8.1); found 0.2"
+    },
+    {
+      "path": "metrics/m.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "superseded_by 'tables/nope.md' does not resolve to a file in the bundle (section 6.2)"
+    },
+    {
+      "path": "metrics/m.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W119",
+      "message": "sources[0].resource 'tables/x.md' resolves only from the bundle root, through the v0.2 fallback; write it as /tables/x.md (section 6.2)"
+    },
+    {
+      "path": "metrics/m.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W119",
+      "message": "resource 'tables/x.md' resolves only from the bundle root, through the v0.2 fallback; write it as /tables/x.md (section 6.2)"
+    },
+    {
+      "path": "metrics/m.md",
+      "line": 9,
+      "level": "warning",
+      "code": "W115",
+      "message": "link target 'tables/x.md' is not in the bundle (section 6.1)"
+    }
+  ]
+}

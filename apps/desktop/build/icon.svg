@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- OKFBro: uma folha de papel que vira Markdown (o "#") e sai conferida (o selo). -->
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A4068"/>
+      <stop offset="1" stop-color="#111B2E"/>
+    </linearGradient>
+    <radialGradient id="brilho" cx="0.3" cy="0.18" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sombra" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+
+  <!-- Quadrado de fundo -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#fundo)"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#brilho)"/>
+
+  <!-- Folha de papel, com a ponta dobrada no canto superior direito -->
+  <path d="M252 170 H630 L772 312 V860 H252 Z" fill="#FBF7EE" stroke="#FBF7EE" stroke-width="24" stroke-linejoin="round" filter="url(#sombra)"/>
+  <path d="M630 170 V312 H772 Z" fill="#E4D9C2"/>
+
+  <!-- Cabeçalho do Markdown: o "#" -->
+  <g stroke="#1C2B45" stroke-width="44" stroke-linecap="round" fill="none">
+    <line x1="447" y1="330" x2="417" y2="630"/>
+    <line x1="607" y1="330" x2="577" y2="630"/>
+    <line x1="352" y1="400" x2="672" y2="400"/>
+    <line x1="352" y1="560" x2="672" y2="560"/>
+  </g>
+
+  <!-- Linhas de texto -->
+  <rect x="340" y="696" width="344" height="28" rx="14" fill="#D9CDB4"/>
+  <rect x="340" y="752" width="250" height="28" rx="14" fill="#D9CDB4"/>
+
+  <!-- Selo de conferido -->
+  <circle cx="748" cy="822" r="84" fill="#E8553A" stroke="#FBF7EE" stroke-width="14"/>
+  <path d="M708 821 L738 850 L790 794" fill="none" stroke="#FBF7EE" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

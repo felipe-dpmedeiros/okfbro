@@ -1,0 +1,32 @@
+{
+  "name": "@okfbro/desktop",
+  "productName": "OKFBro",
+  "version": "0.1.0",
+  "description": "OKFBro: converter PDF e Word em conceitos OKF, revisar lado a lado e publicar no GitHub por proposta.",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "smoke": "electron-vite build && electron . --smoke",
+    "dev:ui": "electron-vite dev --rendererOnly",
+    "dist:win": "node scripts/package.mjs win",
+    "dist:mac": "node scripts/package.mjs mac",
+    "check:packaged": "node scripts/check-packaged.mjs"
+  },
+  "devDependencies": {
+    "@okfbro/github": "*",
+    "@okfbro/okf-core": "*",
+    "@okfbro/worker-client": "*",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.2"
+  }
+}

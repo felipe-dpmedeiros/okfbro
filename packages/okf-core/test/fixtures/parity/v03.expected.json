@@ -1,0 +1,401 @@
+{
+  "okf_version": "0.3",
+  "files_checked": 37,
+  "errors": 9,
+  "warnings": 43,
+  "info": 4,
+  "findings": [
+    {
+      "path": "body.md",
+      "line": 4,
+      "level": "warning",
+      "code": "W115",
+      "message": "link target 'missing.md' is not in the bundle (section 6.1)"
+    },
+    {
+      "path": "body.md",
+      "line": 13,
+      "level": "warning",
+      "code": "W108",
+      "message": "footnote [^nosrc] has no sources entry with that id (section 5.1)"
+    },
+    {
+      "path": "body.md",
+      "line": 17,
+      "level": "warning",
+      "code": "W115",
+      "message": "link target 'also-missing.md' is not in the bundle (section 6.1)"
+    },
+    {
+      "path": "broken.md",
+      "line": 1,
+      "level": "error",
+      "code": "E002",
+      "message": "frontmatter does not parse as a YAML mapping: invalid YAML (while parsing a flow sequence) (section 4)"
+    },
+    {
+      "path": "computation.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W111",
+      "message": "an Attested Computation needs runtime (section 10.2)"
+    },
+    {
+      "path": "computation.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W112",
+      "message": "no computation: no computation field and no fenced block in a Computation section, so the concept is not attestable (section 10.3)"
+    },
+    {
+      "path": "computation.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W113",
+      "message": "parameters[0] needs name and type (section 10.2)"
+    },
+    {
+      "path": "computation.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W114",
+      "message": "executor.receipt lists the fields that a run returns (section 10.2)"
+    },
+    {
+      "path": "computation.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "executor.resource '/missing-exec.md' does not resolve to a file in the bundle (section 6.2)"
+    },
+    {
+      "path": "computation.md",
+      "line": 1,
+      "level": "info",
+      "code": "I205",
+      "message": "without an attester, consumers cannot show values from this computation as attested (section 10.2)"
+    },
+    {
+      "path": "computation2.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "computation '/missing.sql' does not resolve to a file in the bundle (section 6.2)"
+    },
+    {
+      "path": "computation2.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W112",
+      "message": "with a computation field, do not also put a fenced block in the Computation section (section 10.3)"
+    },
+    {
+      "path": "computation3.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W126",
+      "message": "put exactly one fenced block in the Computation section; consumers use the first of 2 (section 10.3)"
+    },
+    {
+      "path": "computation3.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W114",
+      "message": "attester is a mapping with a resource field (section 10.2)"
+    },
+    {
+      "path": "dup.md",
+      "line": 4,
+      "level": "error",
+      "code": "E007",
+      "message": "frontmatter repeats the key 'title'; keys must be unique (section 4)"
+    },
+    {
+      "path": "empty-fm.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W120",
+      "message": "not a concept: the frontmatter has no non-empty type (section 3.2)"
+    },
+    {
+      "path": "extkeys.md",
+      "line": 1,
+      "level": "info",
+      "code": "I203",
+      "message": "extension keys without the x- prefix: owner, zeta (section 4.1)"
+    },
+    {
+      "path": "generated-actor.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W103",
+      "message": "generated.by is an actor: <producer>/<version> or <scheme>:<id>, such as human:<id> (section 7); found 'bad actor'"
+    },
+    {
+      "path": "generated-actor.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W122",
+      "message": "write generated.at as a date-time, because consumers compare it with verified[].at (section 5)"
+    },
+    {
+      "path": "generated-bad.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W102",
+      "message": "generated is a mapping with a by field (section 5.2)"
+    },
+    {
+      "path": "generated-time.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W101",
+      "message": "generated.at is an RFC 3339 date-time with an offset, such as 2026-06-30T14:00:00Z, or a date such as 2026-06-30 (section 5); found 'not a time'"
+    },
+    {
+      "path": "index.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "license 'Not An SPDX!' is not an SPDX expression or a file in the bundle (section 8.1)"
+    },
+    {
+      "path": "lifecycle.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W105",
+      "message": "status is draft, stable, or deprecated; consumers treat 'archived' as not current (section 5.4)"
+    },
+    {
+      "path": "lifecycle.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W123",
+      "message": "superseded_by has a meaning only with status: deprecated (section 5.4)"
+    },
+    {
+      "path": "lifecycle.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "superseded_by '/missing.md' does not resolve to a file in the bundle (section 6.2)"
+    },
+    {
+      "path": "log.md",
+      "line": 1,
+      "level": "error",
+      "code": "E006",
+      "message": "log.md has no frontmatter (section 9)"
+    },
+    {
+      "path": "log.md",
+      "line": 10,
+      "level": "error",
+      "code": "E005",
+      "message": "a log.md date heading must be YYYY-MM-DD (section 9); found 'ontem'"
+    },
+    {
+      "path": "log.md",
+      "line": 18,
+      "level": "warning",
+      "code": "W118",
+      "message": "log.md puts the newest date first (section 9); 2026-11-15 follows 2026-11-01"
+    },
+    {
+      "path": "nested-dup.md",
+      "line": 5,
+      "level": "error",
+      "code": "E007",
+      "message": "frontmatter repeats the key 'by'; keys must be unique (section 4)"
+    },
+    {
+      "path": "notmap.md",
+      "line": 1,
+      "level": "error",
+      "code": "E002",
+      "message": "frontmatter does not parse as a YAML mapping: frontmatter is not a YAML mapping (section 4)"
+    },
+    {
+      "path": "notype.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W120",
+      "message": "not a concept: the frontmatter has no non-empty type (section 3.2)"
+    },
+    {
+      "path": "readme.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W120",
+      "message": "not a concept: the file has no frontmatter (section 3.2)"
+    },
+    {
+      "path": "resource.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "resource 'missing-local.md' does not resolve to a file in the bundle (section 6.2)"
+    },
+    {
+      "path": "scalar.md",
+      "line": 1,
+      "level": "error",
+      "code": "E002",
+      "message": "frontmatter does not parse as a YAML mapping: frontmatter is not a YAML mapping (section 4)"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W107",
+      "message": "sources[1].id 's1' is not unique (section 5.1)"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W106",
+      "message": "sources[2] needs a resource; consumers ignore it (section 5.1)"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W103",
+      "message": "sources[3].author is an actor: <producer>/<version> or <scheme>:<id>, such as human:<id> (section 7); found 'bad actor'"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W101",
+      "message": "sources[3].last_modified is an RFC 3339 date-time with an offset, such as 2026-06-30T14:00:00Z, or a date such as 2026-06-30 (section 5); found '2026/01/01'"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W109",
+      "message": "sources[3].usage_count needs a usage_window that gives its period (section 5.1)"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W116",
+      "message": "sources[3].resource '/missing.pdf' does not resolve to a file in the bundle (section 6.2)"
+    },
+    {
+      "path": "sources.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W101",
+      "message": "sources[4].usage_window is a { from, to } mapping of timestamps (section 5.1)"
+    },
+    {
+      "path": "sources.md",
+      "line": 18,
+      "level": "warning",
+      "code": "W108",
+      "message": "footnote [^nope] has no sources entry with that id (section 5.1)"
+    },
+    {
+      "path": "stale-bad.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W101",
+      "message": "stale_after does not parse, so consumers never treat the concept as fresh (section 5.5); found 'soon'"
+    },
+    {
+      "path": "stale.md",
+      "line": 1,
+      "level": "info",
+      "code": "I201",
+      "message": "the concept is stale: stale_after 2020-01-01 has passed (section 5.5)"
+    },
+    {
+      "path": "strings.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W117",
+      "message": "quote title: it parses as int, not a string (section 4)"
+    },
+    {
+      "path": "strings.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W117",
+      "message": "quote description: it parses as bool, not a string (section 4)"
+    },
+    {
+      "path": "strings.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W117",
+      "message": "quote status: it parses as int, not a string (section 4)"
+    },
+    {
+      "path": "strings.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W105",
+      "message": "status is draft, stable, or deprecated; consumers treat 1 as not current (section 5.4)"
+    },
+    {
+      "path": "sub/index.md",
+      "line": 1,
+      "level": "error",
+      "code": "E004",
+      "message": "an index.md below the bundle root has no frontmatter (section 8)"
+    },
+    {
+      "path": "tags-comma.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W110",
+      "message": "write tags as a YAML list (sections 4.1 and 11.2); consumers read it as the single tag 'a, b'"
+    },
+    {
+      "path": "tags-map.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W110",
+      "message": "write tags as a YAML list of strings (section 4.1)"
+    },
+    {
+      "path": "unclosed.md",
+      "line": 1,
+      "level": "error",
+      "code": "E002",
+      "message": "frontmatter does not parse as a YAML mapping: the closing --- line is missing (section 4)"
+    },
+    {
+      "path": "usage-shared.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W101",
+      "message": "usage_window is a { from, to } mapping of timestamps (section 5.1)"
+    },
+    {
+      "path": "verified.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W104",
+      "message": "verified[1] needs by and at; consumers ignore it (section 5.2)"
+    },
+    {
+      "path": "verified.md",
+      "line": 1,
+      "level": "warning",
+      "code": "W122",
+      "message": "write verified[2].at as a date-time, because consumers compare it with generated.at (section 5)"
+    },
+    {
+      "path": "verified.md",
+      "line": 1,
+      "level": "info",
+      "code": "I204",
+      "message": "no verification is current: each verified event is older than generated.at, so consumers read the concept as unverified (section 5.3)"
+    }
+  ]
+}
