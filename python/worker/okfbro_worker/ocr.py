@@ -1,13 +1,8 @@
 """OCR de páginas digitalizadas com o RapidOCR.
 
-O motor é o PP-OCRv6 multilíngue, que vem dentro do pacote `rapidocr`: nenhum
-modelo é baixado, nem na instalação nem na primeira conversão. O idioma é
-português (`Rec.lang_type = "pt"`), que mantém os acentos. O modelo chinês do
-PP-OCRv4 foi descartado: lia "Visão" como "Visao" e "coração" como "coracao".
-
-Medido a 150 a 300 DPI, em página limpa e em cópia torta, borrada e comprimida:
-similaridade entre 0,997 e 1,0 com o texto de referência, e de 0,4 a 0,9 s por
-página no Mac de desenvolvimento.
+O motor é o PP-OCRv6 small, do pacote `rapidocr`. Ele lê em português
+(`Rec.lang_type = "pt"`), o que mantém os acentos. As páginas são renderizadas
+a `OCR_DPI` (200 DPI).
 
 O motor roda num processo filho (`ocr_child.py`), não no worker. Na CI do Windows,
 o import do numpy levou cerca de 2 min, e enquanto ele carregava o worker ficou
