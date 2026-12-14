@@ -13,7 +13,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DESKTOP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const TIMEOUT_MS = 5 * 60_000;
+// Cabe o teste de fumaça (até 8 min, com o carregamento do OCR) e a folga para ele terminar.
+const TIMEOUT_MS = 10 * 60_000;
 // Página digitalizada (só imagem) de python/worker/tests/fixtures: o OCR do app precisa lê-la, com acentos.
 const SCANNED_SAMPLE = resolve(DESKTOP, '..', '..', 'python', 'worker', 'tests', 'fixtures', 'escaneado-pt.pdf');
 

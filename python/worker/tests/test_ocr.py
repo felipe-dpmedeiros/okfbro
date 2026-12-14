@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import tempfile
-import threading
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -53,20 +53,19 @@ class ScannedPageTests(unittest.TestCase):
         self.assertNotIn("![", result["markdown"])
         self.assertEqual(result["figures"], [])
 
-    def test_rendered_page_owns_its_pixels(self) -> None:
-        # O bitmap do pdfium é liberado ao fechar. Se a imagem do OCR fosse só uma vista sobre
-        # ele, o reconhecimento leria memória liberada (no Windows, isso derruba o processo).
+    def test_rendered_page_is_packed_bgr(self) -> None:
+        # O processo do OCR recebe só os pixels, linha após linha, sem o preenchimento do pdfium.
         doc = pdf.open_pdf(str(SCANNED))
         try:
             page = doc[0]
             try:
-                image = ocr.render(page)
+                rendered = ocr.render(page)
             finally:
                 page.close()
         finally:
             doc.close()
-        self.assertTrue(image.flags["OWNDATA"])
-        self.assertEqual(image.shape[2], 3)
+        self.assertIsInstance(rendered.data, bytes)
+        self.assertEqual(len(rendered.data), rendered.height * rendered.width * 3)
 
     def test_ocr_can_be_turned_off(self) -> None:
         result = self.convert(ocr=False)
@@ -90,82 +89,108 @@ class ScannedPageTests(unittest.TestCase):
         self.assertTrue(info["engines"]["ocr"]["available"])
 
 
-def _fresh(**changes):
-    """Estado do carregamento zerado para o teste, com os valores pedidos."""
-    return mock.patch.multiple(ocr, _loader=None, _timed_out=False, _loaded={}, **changes)
+class PackedRowsTests(unittest.TestCase):
+    def test_padding_at_the_end_of_each_row_is_dropped(self) -> None:
+        # Duas linhas de 2 pixels BGR (6 bytes), cada uma seguida de 2 bytes de preenchimento (stride 8).
+        pixels = bytes([1, 2, 3, 4, 5, 6, 9, 9, 7, 8, 9, 10, 11, 12, 9, 9])
+        self.assertEqual(ocr._packed_rows(pixels, width=2, height=2, stride=8), bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+
+    def test_rows_without_padding_are_kept_as_they_are(self) -> None:
+        pixels = bytes(range(12))
+        self.assertEqual(ocr._packed_rows(pixels, width=2, height=2, stride=6), pixels)
 
 
-def _raising(error: BaseException):
-    def build():
-        raise error
+READY = 'import json\nprint(json.dumps({"event": "ready"}), flush=True)\n'
+SILENT = "import time\ntime.sleep(60)\n"
+EXITS = "import sys\nsys.exit(3)\n"
+UNAVAILABLE = 'import json\nprint(json.dumps({"event": "error", "kind": "unavailable", "message": "sem rapidocr"}), flush=True)\n'
+FAILED = 'import json\nprint(json.dumps({"event": "error", "kind": "failed", "message": "modelo corrompido"}), flush=True)\n'
+# Fica pronto, lê a página e depois não responde nunca.
+STALL_ON_PAGE = READY + (
+    "import json, sys, time\n"
+    'header = json.loads(sys.stdin.buffer.readline())\n'
+    'sys.stdin.buffer.read(header["bytes"])\n'
+    "time.sleep(60)\n"
+)
+# Fica pronto e responde erro a cada página; o processo segue vivo.
+REFUSE_EACH_PAGE = READY + (
+    "import sys\n"
+    "while True:\n"
+    "    header = sys.stdin.buffer.readline()\n"
+    "    if not header:\n"
+    "        break\n"
+    "    request = json.loads(header)\n"
+    '    sys.stdin.buffer.read(request["bytes"])\n'
+    "    print(json.dumps({'id': request['id'], 'ok': False, 'message': 'sem texto'}), flush=True)\n"
+)
 
-    return build
+
+def _page() -> ocr.Rendered:
+    return ocr.Rendered(data=bytes(4 * 4 * 3), height=4, width=4)
 
 
-class OcrLoadTests(unittest.TestCase):
-    # O carregamento tem prazo: um numpy travado não pode prender o worker.
+@contextmanager
+def _child_script(script: str, **limits):
+    """Usa um processo filho de mentira, com os prazos pedidos, e encerra o que sobrar ao sair."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "filho.py"
+        path.write_text(script, encoding="utf-8")
+        with mock.patch.multiple(ocr, _child=None, _broken=None, _CHILD_SCRIPT=path, **limits):
+            try:
+                yield
+            finally:
+                ocr._close()
 
-    def test_engine_is_loaded_once_and_reused(self) -> None:
-        engine = object()
-        builds = []
 
-        def build():
-            builds.append(engine)
-            return engine
+class OcrChildTests(unittest.TestCase):
+    """O OCR roda num processo filho com prazos: um filho parado não prende o worker."""
 
-        with _fresh(_build_engine=build):
-            self.assertIs(ocr._ensure_ready(), engine)
-            self.assertIs(ocr._ensure_ready(), engine)
-        self.assertEqual(len(builds), 1)
-
-    def test_missing_package_means_no_ocr(self) -> None:
-        with _fresh(_build_engine=_raising(ImportError("sem rapidocr"))):
+    def test_child_that_never_gets_ready_is_given_up_at_the_deadline(self) -> None:
+        with _child_script(SILENT, OCR_READY_TIMEOUT_S=0.5):
             with self.assertRaises(ocr.OcrUnavailable):
-                ocr._ensure_ready()
-
-    def test_other_errors_come_through_unchanged(self) -> None:
-        error = RuntimeError("modelo corrompido")
-        with _fresh(_build_engine=_raising(error)):
-            with self.assertRaises(RuntimeError) as caught:
-                ocr._ensure_ready()
-        self.assertIs(caught.exception, error)
-
-    def test_thread_that_dies_without_a_result_is_unavailable(self) -> None:
-        with _fresh(_build_engine=_raising(SystemExit(1))):
-            with self.assertRaises(ocr.OcrUnavailable):
-                ocr._ensure_ready()
-
-    def test_a_stuck_load_is_abandoned_at_the_deadline(self) -> None:
-        release = threading.Event()
-
-        def stuck() -> object:
-            release.wait(30)
-            return object()
-
-        with _fresh(OCR_LOAD_TIMEOUT_S=0.2, _build_engine=stuck):
-            with self.assertRaises(ocr.OcrUnavailable):
-                ocr._ensure_ready()
+                ocr.recognize(_page())
             started = time.perf_counter()
             with self.assertRaises(ocr.OcrUnavailable):
-                ocr._ensure_ready()  # a página seguinte não espera o prazo de novo
-            self.assertLess(time.perf_counter() - started, 0.15)
-            release.set()
-            ocr._loader.join(5)
+                ocr.recognize(_page())  # o motivo fica guardado: não sobe outro filho nem espera de novo
+            self.assertLess(time.perf_counter() - started, 0.2)
+            self.assertIsNone(ocr._child)
 
-    def test_a_load_that_finishes_late_is_used(self) -> None:
-        release = threading.Event()
-        engine = object()
-
-        def slow() -> object:
-            release.wait(30)
-            return engine
-
-        with _fresh(OCR_LOAD_TIMEOUT_S=0.1, _build_engine=slow):
+    def test_child_that_exits_before_ready_is_unavailable(self) -> None:
+        with _child_script(EXITS, OCR_READY_TIMEOUT_S=10):
             with self.assertRaises(ocr.OcrUnavailable):
-                ocr._ensure_ready()
-            release.set()
-            ocr._loader.join(5)
-            self.assertIs(ocr._ensure_ready(), engine)
+                ocr.recognize(_page())
+
+    def test_missing_package_in_the_child_is_unavailable(self) -> None:
+        with _child_script(UNAVAILABLE, OCR_READY_TIMEOUT_S=10):
+            with self.assertRaises(ocr.OcrUnavailable) as caught:
+                ocr.recognize(_page())
+        self.assertIn("sem rapidocr", str(caught.exception))
+
+    def test_engine_error_in_the_child_is_a_failure_not_an_unavailability(self) -> None:
+        with _child_script(FAILED, OCR_READY_TIMEOUT_S=10):
+            with self.assertRaises(RuntimeError) as caught:
+                ocr.recognize(_page())
+        self.assertNotIsInstance(caught.exception, ocr.OcrUnavailable)
+        self.assertIn("modelo corrompido", str(caught.exception))
+
+    def test_page_without_an_answer_gets_the_child_killed(self) -> None:
+        with _child_script(STALL_ON_PAGE, OCR_READY_TIMEOUT_S=10, OCR_PAGE_TIMEOUT_S=0.5):
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr.recognize(_page())
+            self.assertIsNone(ocr._child)
+            started = time.perf_counter()
+            with self.assertRaises(ocr.OcrUnavailable):
+                ocr.recognize(_page())
+            self.assertLess(time.perf_counter() - started, 0.2)
+
+    def test_page_error_keeps_the_child_for_the_next_page(self) -> None:
+        with _child_script(REFUSE_EACH_PAGE, OCR_READY_TIMEOUT_S=10, OCR_PAGE_TIMEOUT_S=10):
+            with self.assertRaises(RuntimeError):
+                ocr.recognize(_page())
+            with self.assertRaises(RuntimeError):
+                ocr.recognize(_page())
+            self.assertIsNotNone(ocr._child)
+            self.assertIsNone(ocr._broken)
 
 
 class AuditVerdictTests(unittest.TestCase):

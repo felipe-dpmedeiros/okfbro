@@ -12,8 +12,8 @@ const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${
 /** Só em desenvolvimento: abre a janela, grava uma imagem dela e sai (para conferir a interface sem mexer no mouse). */
 const CAPTURE = app.isPackaged ? undefined : option('capture');
 const TEMPORARY_PREFIX = 'okfbro-smoke-';
-/** Teto do teste de fumaça, abaixo dos 5 minutos que o check-packaged dá ao app. */
-const SMOKE_LIMIT_MS = 4 * 60_000;
+/** Teto do teste de fumaça, abaixo dos 10 minutos que o check-packaged dá ao app. Cabe nele o carregamento do OCR (até 5 min). */
+const SMOKE_LIMIT_MS = 8 * 60_000;
 /** Última etapa iniciada pelo teste de fumaça: é ela que aparece se o teste travar. */
 let smokeStage = 'iniciando o app';
 
