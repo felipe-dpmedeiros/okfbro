@@ -1,0 +1,4 @@
+# Donos do código. Toda mudança que chega por pull request é pedida à revisão deles.
+# Para exigir essa revisão antes do merge, ative a proteção da branch main em
+# Settings > Branches, com a opção "Require review from Code owners".
+* @felipe-dpmedeiros
