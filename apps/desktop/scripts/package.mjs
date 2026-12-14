@@ -2,10 +2,10 @@
 // Empacota o OKFBro num comando só:
 //   1. monta o Python embutido em resources/python (scripts/prepare-python.py);
 //   2. compila o app (electron-vite build);
-//   3. roda o electron-builder: instalador NSIS x64 para o Windows, ou a pasta do app no Mac;
+//   3. roda o electron-builder: instalador NSIS, versão portátil e zip (x64) para o Windows, ou a pasta do app no Mac;
 //   4. confere o app empacotado (scripts/check-packaged.mjs), quando ele roda nesta máquina.
 //
-//   node scripts/package.mjs win   gera release/OKFBro-<versão>-setup-x64.exe (no Windows ou no Mac, sem Wine)
+//   node scripts/package.mjs win   gera em release/: OKFBro-<versão>-setup-x64.exe, OKFBro-<versão>-portable-x64.exe e OKFBro-<versão>-win-x64.zip (no Windows ou no Mac, sem Wine)
 //   node scripts/package.mjs mac   gera release/mac-arm64/OKFBro.app, só para conferir no Mac
 //
 // Opções: --skip-python reaproveita o resources/python já montado; --skip-check pula a conferência.
@@ -20,7 +20,7 @@ const DESKTOP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
 const PLATFORMS = {
-  win: { name: 'Windows', host: 'win32', python: 'win-x64', builder: ['--win', 'nsis', '--x64'] },
+  win: { name: 'Windows', host: 'win32', python: 'win-x64', builder: ['--win', 'nsis', 'portable', 'zip', '--x64'] },
   mac: { name: 'macOS', host: 'darwin', python: `mac-${process.arch}`, builder: ['--mac', 'dir', `--${process.arch}`] },
 };
 
@@ -80,10 +80,10 @@ function main() {
   run(process.execPath, [cli('electron-builder', 'cli.js'), ...platform.builder, '--publish', 'never']);
 
   if (key === 'win') {
-    // Só o instalador desta montagem: um .exe de uma montagem antiga não conta como novo.
+    // O que está em release/: instalador, portátil e zip.
     const release = join(DESKTOP, 'release');
-    for (const file of readdirSync(release).filter((name) => name.endsWith('.exe'))) {
-      console.log(`Instalador: ${join(release, file)}`);
+    for (const file of readdirSync(release).filter((name) => /\.(exe|zip)$/.test(name))) {
+      console.log(`Arquivo: ${join(release, file)}`);
     }
   }
 
